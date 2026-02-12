@@ -1,0 +1,10 @@
+
+# Dependencies
+node_modules
+
+
+# Environment Variables
+.env
+
+# Documentation
+code_notes.md

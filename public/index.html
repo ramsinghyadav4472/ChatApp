@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Application</title>
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <style>
+        :root {
+            --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            --glass-bg: rgba(20, 20, 20, 0.6);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --text-color: #e0e0e0;
+            --received-bg: rgba(255, 255, 255, 0.1);
+            --sent-bg: rgba(118, 75, 162, 0.5);
+        }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #000;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: var(--text-color);
+        }
+
+        /* Fluid Background Animation */
+        .bg-orb {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(80px);
+            z-index: 0;
+            opacity: 0.6;
+            animation: float 20s infinite ease-in-out;
+        }
+
+        .orb-1 {
+            width: 400px;
+            height: 400px;
+            background: #764ba2;
+            top: -100px;
+            left: -100px;
+            animation-delay: 0s;
+        }
+
+        .orb-2 {
+            width: 300px;
+            height: 300px;
+            background: #667eea;
+            bottom: -50px;
+            right: -50px;
+            animation-delay: -5s;
+        }
+
+        .orb-3 {
+            width: 250px;
+            height: 250px;
+            background: #ff5e62;
+            top: 40%;
+            left: 60%;
+            animation-delay: -10s;
+        }
+
+        @keyframes float {
+
+            0%,
+            100% {
+                transform: translate(0, 0);
+            }
+
+            33% {
+                transform: translate(30px, -50px);
+            }
+
+            66% {
+                transform: translate(-20px, 20px);
+            }
+        }
+
+        .app-container {
+            width: 90%;
+            max-width: 450px;
+            height: 85vh;
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            animation: slideIn 0.8s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(30px) scale(0.95);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        /* Setup Panel */
+        .setup-panel {
+            padding: 30px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .setup-panel.collapsed {
+            display: none;
+        }
+
+        .setup-panel h2 {
+            margin: 0 0 10px;
+            font-weight: 300;
+            letter-spacing: 1px;
+            background: var(--primary-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .glass-input {
+            width: 100%;
+            padding: 12px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--glass-border);
+            border-radius: 10px;
+            color: white;
+            outline: none;
+            transition: 0.3s;
+            box-sizing: border-box;
+        }
+
+        .glass-input:focus {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: #667eea;
+        }
+
+        .glow-btn {
+            padding: 12px;
+            background: var(--primary-gradient);
+            border: none;
+            border-radius: 10px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+            box-shadow: 0 4px 15px rgba(118, 75, 162, 0.4);
+        }
+
+        .glow-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(118, 75, 162, 0.6);
+        }
+
+        /* Chat Header */
+        .chat-header {
+            padding: 15px 20px;
+            background: rgba(255, 255, 255, 0.03);
+            border-bottom: 1px solid var(--glass-border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .status-badge {
+            font-size: 12px;
+            padding: 4px 8px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .status-badge.connected {
+            background: rgba(0, 255, 0, 0.2);
+            color: #00ff00;
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.2);
+        }
+
+        /* Messages */
+        .chat-messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .chat-messages::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .chat-messages::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+        }
+
+        .message {
+            max-width: 75%;
+            padding: 10px 16px;
+            border-radius: 16px;
+            font-size: 14px;
+            line-height: 1.5;
+            position: relative;
+            backdrop-filter: blur(5px);
+            animation: messagePop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes messagePop {
+            from {
+                opacity: 0;
+                transform: scale(0.8);
+            }
+
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        .message.sent {
+            align-self: flex-end;
+            background: var(--sent-bg);
+            border: 1px solid rgba(118, 75, 162, 0.3);
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.received {
+            align-self: flex-start;
+            background: var(--received-bg);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-bottom-left-radius: 4px;
+        }
+
+        /* Input Area */
+        .chat-input-area {
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.2);
+            display: flex;
+            gap: 10px;
+        }
+
+        .chat-input-area input {
+            flex: 1;
+            padding: 12px 15px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid transparent;
+            border-radius: 25px;
+            color: white;
+            outline: none;
+            transition: 0.3s;
+        }
+
+        .chat-input-area input:focus {
+            background: rgba(255, 255, 255, 0.15);
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .send-icon-btn {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            border: none;
+            background: var(--primary-gradient);
+            color: white;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: 0.3s;
+        }
+
+        .send-icon-btn:hover {
+            transform: scale(1.1) rotate(-10deg);
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Dynamic Background -->
+    <div class="bg-orb orb-1"></div>
+    <div class="bg-orb orb-2"></div>
+    <div class="bg-orb orb-3"></div>
+
+    <div class="app-container">
+        <!-- Setup Panel -->
+        <div class="setup-panel" id="setupPanel">
+            <h2>Welcome Back</h2>
+            <p style="font-size: 14px; opacity: 0.7; margin-top: -5px; margin-bottom: 20px;">Connect to the future of
+                messaging.</p>
+
+            <input type="text" class="glass-input" id="sender" placeholder="Your Identity">
+            <input type="text" class="glass-input" id="receiver" placeholder="Target Identity">
+
+            <button class="glow-btn" onclick="connectSocket()">Initialize Connection</button>
+        </div>
+
+        <!-- Chat Header -->
+        <div class="chat-header">
+            <div style="font-weight: 600; letter-spacing: 0.5px;">Chat Stream</div>
+            <div class="status-badge" id="statusBadge">Offline</div>
+        </div>
+
+        <!-- Messages Area -->
+        <div class="chat-messages" id="messages">
+            <!-- Messages will appear here -->
+        </div>
+
+        <!-- Input Area -->
+        <div class="chat-input-area">
+            <input type="text" id="messageInput" placeholder="Broadcast a message...">
+            <button class="send-icon-btn" onclick="sendMessage()">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="22" y1="2" x2="11" y2="13"></line>
+                    <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = "http://localhost:5000/api/chat/send";
+        const SOCKET_URL = "http://localhost:5000";
+
+        let socket;
+        let isConnected = false;
+
+        document.getElementById("sender").focus();
+
+        document.getElementById("messageInput").addEventListener("keypress", (e) => {
+            if (e.key === "Enter") sendMessage();
+        });
+
+        function connectSocket() {
+            const sender = document.getElementById("sender").value.trim();
+            const receiver = document.getElementById("receiver").value.trim();
+
+            if (!sender || !receiver) {
+                // Shake animation or toast could go here
+                alert("Identity required for connection.");
+                return;
+            }
+
+            if (socket) socket.disconnect();
+
+            socket = io(SOCKET_URL);
+
+            socket.on("connect", () => {
+                isConnected = true;
+                socket.emit("join", sender);
+                updateUIState(true);
+                addSystemMessage("Encrypted channel established.");
+            });
+
+            socket.on("disconnect", () => {
+                isConnected = false;
+                updateUIState(false);
+                addSystemMessage("Channel lost.");
+            });
+
+            socket.on("new_message", (data) => {
+                addMessage(data.message, "received");
+            });
+        }
+
+        function updateUIState(connected) {
+            const badge = document.getElementById("statusBadge");
+            const panel = document.getElementById("setupPanel");
+
+            if (connected) {
+                badge.innerText = "Online";
+                badge.classList.add("connected");
+                panel.classList.add("collapsed");
+                setTimeout(() => document.getElementById("messageInput").focus(), 400); // Wait for transition
+            } else {
+                badge.innerText = "Offline";
+                badge.classList.remove("connected");
+                panel.classList.remove("collapsed");
+            }
+        }
+
+        async function sendMessage() {
+            if (!isConnected) return; // Silent return or alert
+
+            const sender = document.getElementById("sender").value.trim();
+            const receiver = document.getElementById("receiver").value.trim();
+            const input = document.getElementById("messageInput");
+            const message = input.value.trim();
+
+            if (!message) return;
+
+            addMessage(message, "sent");
+            input.value = "";
+
+            try {
+                const res = await fetch(API_URL, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ sender, receiver, message }),
+                });
+
+                if (!res.ok) throw new Error("Transmission failed");
+
+            } catch (err) {
+                console.error(err);
+                addSystemMessage("Transmission error.");
+            }
+        }
+
+        function addMessage(text, type) {
+            const msgDiv = document.createElement("div");
+            msgDiv.className = `message ${type}`;
+            msgDiv.innerText = text;
+
+            const container = document.getElementById("messages");
+            container.appendChild(msgDiv);
+            scrollToBottom();
+        }
+
+        function addSystemMessage(text) {
+            const msgDiv = document.createElement("div");
+            msgDiv.style.textAlign = "center";
+            msgDiv.style.fontSize = "11px";
+            msgDiv.style.opacity = "0.5";
+            msgDiv.style.margin = "10px 0";
+            msgDiv.innerText = `[SYSTEM] ${text}`;
+
+            const container = document.getElementById("messages");
+            container.appendChild(msgDiv);
+            scrollToBottom();
+        }
+
+        function scrollToBottom() {
+            const container = document.getElementById("messages");
+            container.scrollTop = container.scrollHeight;
+        }
+    </script>
+</body>
+
+</html>
